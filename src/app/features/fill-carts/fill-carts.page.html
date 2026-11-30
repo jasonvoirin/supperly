@@ -1,0 +1,111 @@
+<ion-header>
+  <ion-toolbar>
+    <ion-title>Fill my carts</ion-title>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content class="ion-padding">
+  <section class="hero">
+    <h1>{{ headline() }}</h1>
+    @if (fill.stores().length) {
+      <ion-progress-bar [value]="fill.fraction()" />
+      <p class="muted">
+        {{ (fill.fraction() * 100).toFixed(0) }}% done · Cart total {{ grandTotal() | currency }}
+      </p>
+    } @else {
+      <ion-segment [value]="mode()" (ionChange)="setMode($event.detail.value)">
+        <ion-segment-button value="demo"><ion-label>Demo stores</ion-label></ion-segment-button>
+        <ion-segment-button value="live" [disabled]="!fill.liveAvailable">
+          <ion-label>Live stores</ion-label>
+        </ion-segment-button>
+      </ion-segment>
+      @if (!fill.liveAvailable) {
+        <p class="muted small">Live stores run in the iOS/Android app (in-app browser). The web build uses demo stores.</p>
+      }
+      @if (mode() === 'live') {
+        <p class="muted small">Sign in to each store once. Supperly never sees your password.</p>
+        <div class="connect">
+          @for (id of liveStores; track id) {
+            <ion-button size="small" fill="outline" (click)="connect(id)">
+              <ion-icon slot="start" name="log-in-outline" />{{ stores[id].name }}
+            </ion-button>
+          }
+        </div>
+      }
+    }
+    @if (error()) {
+      <ion-note color="danger" class="block">{{ error() }}</ion-note>
+    }
+  </section>
+
+  @for (s of fill.stores(); track s.storeId) {
+    <ion-card class="store" [style.--store-color]="stores[s.storeId].color">
+      <ion-card-header>
+        <div class="store-head">
+          <ion-card-title>{{ stores[s.storeId].name }}</ion-card-title>
+          <ion-badge [color]="s.status === 'done' ? 'success' : s.status === 'failed' || s.status === 'signed_out' ? 'danger' : s.status === 'partial' ? 'warning' : 'medium'">
+            {{ storeLabel[s.status] }}
+          </ion-badge>
+        </div>
+        <ion-progress-bar [value]="settled(s) / s.lines.length" />
+        <ion-note>{{ landed(s) }} of {{ s.lines.length }} added · {{ total(s) | currency }}</ion-note>
+        @if (s.message) {
+          <ion-note color="danger" class="block">{{ s.message }}</ion-note>
+        }
+        @if (s.status === 'signed_out') {
+          <ion-button size="small" (click)="connect(s.storeId)">
+            <ion-icon slot="start" name="log-in-outline" />Sign in to {{ stores[s.storeId].name }}
+          </ion-button>
+        }
+      </ion-card-header>
+
+      <ion-card-content>
+        <ion-list lines="none">
+          @for (lp of s.lines; track lp.line.lineId) {
+            <ion-item [class]="'line ' + lp.status">
+              @if (lp.status === 'adding') {
+                <ion-spinner slot="start" name="crescent" />
+              } @else {
+                <ion-icon slot="start" [name]="lineUi[lp.status].icon" [color]="lineUi[lp.status].color" />
+              }
+              <ion-label>
+                <h3>{{ lp.line.name }}</h3>
+                <p>
+                  Qty {{ lp.line.quantity }} · {{ lineUi[lp.status].label }}
+                  @if (lp.line.source !== 'plan') { · {{ lp.line.source }} }
+                </p>
+                @if (lp.status === 'substituted' && lp.result?.substitute) {
+                  <p class="sub">Swapped for {{ lp.result!.substitute!.name }}</p>
+                }
+                @if (lp.status === 'out_of_stock' || lp.status === 'needs_pick') {
+                  <div class="actions">
+                    <ion-button size="small" fill="outline" (click)="fill.resolveLine(s.storeId, lp.line.lineId, 'keep-substitute')">Use a substitute</ion-button>
+                    <ion-button size="small" fill="clear" color="medium" (click)="fill.resolveLine(s.storeId, lp.line.lineId, 'skip')">Skip</ion-button>
+                  </div>
+                }
+              </ion-label>
+              @if (lp.line.unitPrice) {
+                <ion-note slot="end">{{ lp.line.unitPrice * lp.line.quantity | currency }}</ion-note>
+              }
+            </ion-item>
+          }
+        </ion-list>
+
+        @if (fill.finished() && cartUrl(s.storeId)) {
+          <ion-button expand="block" fill="outline" [href]="cartUrl(s.storeId)" target="_blank">
+            <ion-icon slot="start" name="cart-outline" />
+            Review {{ stores[s.storeId].name }} cart
+          </ion-button>
+        }
+      </ion-card-content>
+    </ion-card>
+  }
+</ion-content>
+
+@if (!fill.stores().length || fill.finished()) {
+  <ion-footer class="ion-padding">
+    <ion-button expand="block" size="large" (click)="start()" [disabled]="fill.running()">
+      {{ fill.finished() ? 'Run again' : 'Fill my carts' }}
+    </ion-button>
+  </ion-footer>
+}
