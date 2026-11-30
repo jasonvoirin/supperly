@@ -22,8 +22,13 @@ export interface StoreSiteConfig {
   signedOutTexts: string[];
   /** Text of the add-to-cart button. Case-insensitive, substring match. */
   addButtonTexts: string[];
-  /** Optional CSS selector override for the add button (takes priority). */
+  /**
+   * CSS selector for the main product's add button. Strongly preferred over text
+   * matching: product pages also carry "Add to cart" buttons for recommendations.
+   */
   addButtonSelector?: string;
+  /** Header cart element whose label/text contains the item count; used to confirm an add. */
+  cartCountSelector?: string;
   /** Text of the quantity "+" control, if the site uses one. */
   increaseQuantitySelector?: string;
   /** Text that means the item can't be added. */
@@ -45,8 +50,11 @@ export const STORE_SITE_CONFIGS: Record<'walmart' | 'costco' | 'samsclub', Store
     productUrlTemplate: 'https://www.walmart.com/ip/{productId}',
     signedOutTexts: ['sign in', 'sign in or create account'],
     addButtonTexts: ['add to cart'],
+    // Verified on walmart.com 2026-11-30: main buy-box button and header cart badge.
+    addButtonSelector: 'button[data-automation-id="atc"]',
+    cartCountSelector: '[data-automation-id="cart-button-header"]',
     outOfStockTexts: ['out of stock', 'not available', 'unavailable'],
-    addedTexts: ['added to cart', 'in cart', 'item added'],
+    addedTexts: ['added to cart', 'item added'],
     timeoutMs: 12000,
     pacingMs: 600,
   },

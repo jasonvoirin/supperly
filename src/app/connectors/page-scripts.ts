@@ -41,17 +41,27 @@ function pageAddToCart(cfg: StoreSiteConfig, line: CartLine, requestId: string):
     const body = lower(document.body?.innerText);
     return texts.some((t) => body.includes(t.toLowerCase()));
   };
+  // The product's own title; used to pick the main add button rather than a recommendation's.
+  const title = lower(document.querySelector('h1')?.textContent).trim().slice(0, 30);
+  const labelOf = (b: HTMLElement) => lower(b.getAttribute('aria-label') || b.innerText);
   const findButton = (): HTMLElement | null => {
-    if (cfg.addButtonSelector) {
-      return document.querySelector<HTMLElement>(cfg.addButtonSelector);
-    }
-    const buttons = Array.from(document.querySelectorAll<HTMLElement>('button, [role="button"]'));
-    return (
-      buttons.find((b) => {
-        const t = lower(b.innerText || b.getAttribute('aria-label'));
-        return cfg.addButtonTexts.some((x) => t.includes(x.toLowerCase())) && !(b as HTMLButtonElement).disabled;
-      }) ?? null
-    );
+    const candidates = cfg.addButtonSelector
+      ? Array.from(document.querySelectorAll<HTMLElement>(cfg.addButtonSelector))
+      : Array.from(document.querySelectorAll<HTMLElement>('button, [role="button"]')).filter((b) =>
+          cfg.addButtonTexts.some((x) => labelOf(b).includes(x.toLowerCase())),
+        );
+    const enabled = candidates.filter((b) => !(b as HTMLButtonElement).disabled);
+    // Prefer the button whose label names this page's product.
+    const forThisProduct = title ? enabled.find((b) => labelOf(b).includes(title)) : undefined;
+    if (forThisProduct) return forThisProduct;
+    // With an explicit selector the first match is the buy box; without one, refuse to guess.
+    return cfg.addButtonSelector ? enabled[0] ?? null : null;
+  };
+  const cartCount = (): number | null => {
+    if (!cfg.cartCountSelector) return null;
+    const el = document.querySelector<HTMLElement>(cfg.cartCountSelector);
+    const m = /(\d+)/.exec(el?.getAttribute('aria-label') || el?.innerText || '');
+    return m ? Number(m[1]) : null;
   };
   const waitFor = <T>(fn: () => T | null | false, timeoutMs: number): Promise<T | null> =>
     new Promise((resolve) => {
@@ -71,6 +81,7 @@ function pageAddToCart(cfg: StoreSiteConfig, line: CartLine, requestId: string):
       post({ status: pageHas(cfg.outOfStockTexts) ? 'out_of_stock' : 'failed', message: 'Add-to-cart button not found.' });
       return;
     }
+    const before = cartCount();
     button.click();
     if (line.quantity > 1 && cfg.increaseQuantitySelector) {
       for (let i = 1; i < line.quantity; i++) {
@@ -79,7 +90,11 @@ function pageAddToCart(cfg: StoreSiteConfig, line: CartLine, requestId: string):
         await new Promise((r) => setTimeout(r, 400));
       }
     }
-    const confirmed = await waitFor(() => pageHas(cfg.addedTexts), cfg.timeoutMs);
+    const confirmed = await waitFor(() => {
+      const now = cartCount();
+      if (before !== null && now !== null && now > before) return true;
+      return pageHas(cfg.addedTexts);
+    }, cfg.timeoutMs);
     post(confirmed ? { status: 'added' } : { status: 'failed', message: 'No confirmation that the item was added.' });
   })().catch((e) => post({ status: 'failed', message: String(e) }));
 }
